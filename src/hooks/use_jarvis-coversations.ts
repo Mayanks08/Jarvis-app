@@ -154,3 +154,64 @@ export function useJarvisConversation() {
             setError(message);
         }
     };
+
+          const sendTextMessage = (text: string) => {
+        const trimmed = text.trim();
+        if (!trimmed || conversation.status !== "connected") return;
+        appendMessage("user", trimmed);
+        conversation.sendUserMessage(trimmed);
+      };
+    
+
+
+
+      // Live audio amplitude (0-1), smoothed, for driving the orb visuals.
+    const amplitude = useSharedValue(0);
+    const conversationRef = useRef(conversation);
+    conversationRef.current = conversation;
+
+    useEffect(() => {
+        if (conversation.status !== "connected") {
+            amplitude.value = 0;
+            return;
+        }
+
+        let raf: number;
+        const readLevel = (fn: unknown) => {
+            if (typeof fn !== "function") return 0;
+            try {
+                const value = (fn as () => number)();
+                return typeof value === "number" && Number.isFinite(value) ? value : 0;
+            } catch {
+                return 0;
+            }
+        };
+
+        const tick = () => {
+            const c = conversationRef.current;
+            const level = Math.max(
+                readLevel(c.getOutputVolume),
+                readLevel(c.getInputVolume)
+            );
+            amplitude.value = amplitude.value * 0.75 + level * 0.25;
+            raf = requestAnimationFrame(tick);
+        };
+
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [amplitude, conversation.status]);
+
+
+    return {
+        conversation,
+        isStarting,
+        messages,
+        activeTool,
+        error,
+        amplitude,
+        startConversation,
+        endConversation,
+        sendTextMessage,
+        clearError: () => setError(null),
+      };
+}
